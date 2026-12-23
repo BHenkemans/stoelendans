@@ -29,6 +29,8 @@ pub fn ActionPanel(
     let mut fresh = use_signal(|| false);
     let mut backup_first = use_signal(|| None::<bool>);
     let mut login = use_signal(|| false);
+    // What is being asked about; any other choice withdraws the question.
+    let mut confirming = use_signal(|| None::<Action>);
     let toasts = use_toasts();
 
     let (team_id, latest) = (team.id.clone(), team.latest.clone());
@@ -105,6 +107,56 @@ pub fn ActionPanel(
         },
         Mode::Now => format!("Back up {} now", team.name),
     };
+    let asking = !busy && action.is_some() && *confirming.read() == action;
+    let name = &team.name;
+    let backup = chosen.as_deref().map(backup_label).unwrap_or_default();
+    // What a move or rollback overwrites, spelled out before it happens.
+    let (consequences, yes) = match &action {
+        Some(Action::Move {
+            ip, fresh, login, ..
+        }) => {
+            let old = team.ip.as_deref();
+            let mut lines = vec![if *fresh {
+                format!(
+                    "{} is logged out and backed up. That backup replaces the files on {ip}.",
+                    old.unwrap_or_default()
+                )
+            } else {
+                format!("The files on {ip} are replaced with the backup of {backup}.")
+            }];
+            if let Some(old) = old.filter(|_| !*fresh) {
+                lines.push(format!(
+                    "Work done on {old} after that backup is not taken along."
+                ));
+            }
+            lines.push(format!("Anyone logged in on {ip} is logged out."));
+            lines.push(format!("{name} is assigned to {ip}."));
+            if *login {
+                lines.push("The team is logged in afterwards.".to_string());
+            }
+            (lines, format!("Yes, replace the files on {ip}"))
+        }
+        Some(Action::Rollback {
+            backup_first,
+            login,
+            ..
+        }) => {
+            let mut lines = vec![
+                format!("{name} is logged out."),
+                format!("Their files are replaced with the backup of {backup}."),
+                if *backup_first {
+                    "The current files are backed up first, so you can go back to them.".to_string()
+                } else {
+                    "Everything changed since the last backup is lost.".to_string()
+                },
+            ];
+            if *login {
+                lines.push("The team is logged in afterwards.".to_string());
+            }
+            (lines, format!("Yes, roll back {name}"))
+        }
+        _ => (Vec::new(), String::new()),
+    };
 
     let start = move |action: Action| {
         spawn(async move {
@@ -153,7 +205,10 @@ pub fn ActionPanel(
                         class: "rounded px-3 py-1 text-sm text-subtle hover:text-fg aria-pressed:bg-raised aria-pressed:text-fg",
                         r#type: "button",
                         aria_pressed: mode() == value,
-                        onclick: move |_| mode.set(value),
+                        onclick: move |_| {
+                            confirming.set(None);
+                            mode.set(value);
+                        },
                         "{label}"
                     }
                 }
@@ -250,16 +305,52 @@ pub fn ActionPanel(
             if busy {
                 p { class: "text-sm text-muted", "A job for this team is running." }
             }
-            button {
-                class: ui::BUTTON_SAVE,
-                r#type: "button",
-                disabled: busy || action.is_none(),
-                onclick: move |_| {
-                    if let Some(action) = action.clone() {
-                        start(action);
+            if asking {
+                div {
+                    class: "flex flex-col gap-3 rounded-lg border border-warn-line bg-warn-bg p-4 text-sm text-warn-fg",
+                    role: "group",
+                    aria_label: "Confirm",
+                    p { class: "font-semibold", "{button}?" }
+                    ul { class: "list-disc pl-5",
+                        for line in consequences {
+                            li { key: "{line}", "{line}" }
+                        }
                     }
-                },
-                "{button}"
+                    div { class: "flex flex-wrap gap-2",
+                        button {
+                            class: "{ui::BUTTON} text-fg",
+                            r#type: "button",
+                            // Focused, so that Enter on the keyboard does the harmless thing.
+                            onmounted: move |e| async move {
+                                let _ = e.set_focus(true).await;
+                            },
+                            onclick: move |_| confirming.set(None),
+                            "Cancel"
+                        }
+                        button {
+                            class: "rounded-md bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-500",
+                            r#type: "button",
+                            onclick: move |_| {
+                                if let Some(action) = confirming.take() {
+                                    start(action);
+                                }
+                            },
+                            "{yes}"
+                        }
+                    }
+                }
+            } else {
+                button {
+                    class: ui::BUTTON_SAVE,
+                    r#type: "button",
+                    disabled: busy || action.is_none(),
+                    onclick: move |_| match action.clone() {
+                        // A backup changes nothing on the machine.
+                        Some(action @ Action::Now { .. }) => start(action),
+                        action => confirming.set(action),
+                    },
+                    "{button}"
+                }
             }
         }
     }
