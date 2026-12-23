@@ -37,7 +37,7 @@ impl Command {
 
 /// The page's data and the commands behind it.
 pub struct Backups {
-    /// For `state`, `history` and `team`.
+    /// For `state`, `history`, `team` and `log`.
     read: Command,
     /// For `move`, `rollback`, `now` and `assign`.
     admin: Command,

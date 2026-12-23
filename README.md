@@ -14,7 +14,7 @@ seats and the map from [loom](https://github.com/LuukBlankenstijn/loom).
 | --- | --- | --- |
 | `IP`, `PORT` | `127.0.0.1`, `8080` | Listen address |
 | `ACCOUNTS_FILE` | required | One `name:argon2id-hash` per line |
-| `BACKUPS_COMMAND` | `backups` | Runs `state`, `history` and `team` |
+| `BACKUPS_COMMAND` | `backups` | Runs `state`, `history`, `team` and `log` |
 | `BACKUPS_ADMIN_COMMAND` | `BACKUPS_COMMAND` | Runs `move`, `rollback`, `now` and `assign`, e.g. `sudo -n backups` |
 
 An account line: `echo "name:$(printf %s 'the password' | argon2 "$(openssl rand -hex 8)" -id -e)"`.

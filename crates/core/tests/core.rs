@@ -23,6 +23,8 @@ fn parses_what_backups_prints() {
     )
     .unwrap();
     assert_eq!(history[0].result, Outcome::Unassigned);
+    // A line from before output was kept.
+    assert_eq!(history[0].log, None);
 }
 
 fn team(age: Option<i64>) -> Team {

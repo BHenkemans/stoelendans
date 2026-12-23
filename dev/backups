@@ -9,8 +9,12 @@ JSON
   ;;
 history)
   cat <<'JSON'
-[{"time": "2026-12-23T15:02:11+01:00", "by": "bartjan", "action": "move", "team_id": "7", "team": "Null Pointers", "from": "10.0.0.59", "to": "10.0.0.58", "backup": "10.0.0.59/team.20261223T1500", "result": "ok"}, {"time": "2026-12-23T14:12:40+01:00", "by": "root", "action": "rollback", "team_id": "2", "team": "Brute Force", "from": "10.0.0.52", "to": "10.0.0.52", "backup": "10.0.0.52/team.20261223T1400_1", "result": "failed"}]
+[{"time": "2026-12-23T15:02:11+01:00", "by": "bartjan", "action": "move", "team_id": "7", "team": "Null Pointers", "from": "10.0.0.59", "to": "10.0.0.58", "backup": "10.0.0.59/team.20261223T1500", "result": "ok", "log": "20261223T150211-move-1.log"}, {"time": "2026-12-23T14:12:40+01:00", "by": "root", "action": "rollback", "team_id": "2", "team": "Brute Force", "from": "10.0.0.52", "to": "10.0.0.52", "backup": "10.0.0.52/team.20261223T1400_1", "result": "failed", "log": "20261223T141240-rollback-2.log"}]
 JSON
+  ;;
+log)
+  echo "backups: the output of $2"
+  echo "backups: copying 10.0.0.59/team.20261223T1500 to 10.0.0.58"
   ;;
 team)
   for time in 20261223T1430 20261223T1500 20261223T1525 20261223T1530; do

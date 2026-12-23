@@ -45,6 +45,15 @@ pub async fn team_backups(team: String) -> Result<Vec<String>, ServerFnError> {
         .map_err(|e| ServerFnError::new(format!("{e:#}")))
 }
 
+/// The saved output of a line in the history.
+#[post("/api/log", backups: Extension<Arc<Backups>>)]
+pub async fn job_log(name: String) -> Result<String, ServerFnError> {
+    backups
+        .log(&name)
+        .await
+        .map_err(|e| ServerFnError::new(format!("{e:#}")))
+}
+
 /// Starts a job in the name of whoever is logged in.
 #[post("/api/run", session: Session, backups: Extension<Arc<Backups>>)]
 pub async fn run(action: Action) -> Result<(), ServerFnError> {

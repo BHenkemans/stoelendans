@@ -64,6 +64,11 @@ impl Backups {
         Ok(output.lines().rev().map(String::from).collect())
     }
 
+    /// What a command in the history printed.
+    pub async fn log(&self, name: &str) -> anyhow::Result<String> {
+        self.read(&["log", name]).await
+    }
+
     async fn read_json<T: DeserializeOwned>(&self, what: &str) -> anyhow::Result<T> {
         let output = self.read(&[what]).await?;
         serde_json::from_str(&output).with_context(|| format!("reading what `{what}` printed"))

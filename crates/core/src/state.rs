@@ -67,6 +67,8 @@ pub struct Record {
     pub to: Option<String>,
     pub backup: Option<String>,
     pub result: Outcome,
+    /// The command's output, fetched with `backups log`.
+    pub log: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
