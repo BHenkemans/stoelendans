@@ -6,7 +6,7 @@ use stoelendans_core::{
 #[test]
 fn parses_what_backups_prints() {
     let state: State = serde_json::from_str(
-        r#"{"loom":false,"seen":"2026-12-23T15:31:00+01:00",
+        r#"{"loom":false,"seen":"2026-12-23T15:31:00+01:00","disk_used":90,
             "teams":[{"id":"1","name":"Alpha","ip":"10.0.0.51","unassigned":true,"latest":"10.0.0.51/team.20261223T1530","age":42},
                      {"id":"2","name":"Beta","ip":null,"unassigned":false,"latest":null,"age":null}],
             "stations":[{"ip":"10.0.0.51","connected":true,"leftover":null}],
@@ -15,6 +15,12 @@ fn parses_what_backups_prints() {
     )
     .unwrap();
     assert_eq!(state.teams[1].ip, None);
+    assert!(state.disk_almost_full());
+    let roomy = State {
+        disk_used: 89,
+        ..state.clone()
+    };
+    assert!(!roomy.disk_almost_full());
     assert_eq!(state.map.unwrap().seats[0].rotation, 90);
 
     let history: Vec<Record> = serde_json::from_str(

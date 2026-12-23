@@ -197,6 +197,11 @@ fn Banners(connected: bool, snapshot: Snapshot) -> Element {
                 }
             }
         }
+        if let Some(state) = state.filter(|s| s.disk_almost_full()) {
+            Banner { colors: "border-warn-line bg-warn-bg text-warn-fg",
+                "The backup disk is {state.disk_used}% full. Once it is full, no team gets a new backup: free some space in /srv/backups on geproxy."
+            }
+        }
         if no_teams {
             Banner { colors: "border-info-line bg-info-bg text-info-fg",
                 "Loom reports no teams: there is no current contest. Only seats are shown."

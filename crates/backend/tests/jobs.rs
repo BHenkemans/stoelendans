@@ -8,7 +8,7 @@ fn fake(dir: &tempfile::TempDir) -> Arc<Backups> {
     let script = dir.path().join("backups");
     std::fs::write(
         &script,
-        "#!/bin/sh\n[ \"$1\" = history ] && echo [] && exit 0\n[ \"$1\" = state ] && echo '{\"loom\":true,\"seen\":null,\"stations\":[],\"map\":null,\"teams\":[{\"id\":\"9\",\"name\":\"Nine\",\"ip\":\"10.0.0.51\",\"unassigned\":false,\"latest\":null,\"age\":null}]}' && exit 0\nfor a in \"$@\"; do echo \"$a\"; done\necho oops >&2\n[ \"$2\" = 9 ] && exec sleep 30\nexit \"$2\"\n",
+        "#!/bin/sh\n[ \"$1\" = history ] && echo [] && exit 0\n[ \"$1\" = state ] && echo '{\"loom\":true,\"seen\":null,\"stations\":[],\"map\":null,\"disk_used\":42,\"teams\":[{\"id\":\"9\",\"name\":\"Nine\",\"ip\":\"10.0.0.51\",\"unassigned\":false,\"latest\":null,\"age\":null}]}' && exit 0\nfor a in \"$@\"; do echo \"$a\"; done\necho oops >&2\n[ \"$2\" = 9 ] && exec sleep 30\nexit \"$2\"\n",
     )
     .unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();

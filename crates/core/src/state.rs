@@ -10,6 +10,15 @@ pub struct State {
     pub teams: Vec<Team>,
     pub stations: Vec<Station>,
     pub map: Option<Map>,
+    /// How full the disk with the backups is, in percent.
+    pub disk_used: u8,
+}
+
+impl State {
+    /// Time to free some space: on a full disk no team gets a new backup.
+    pub fn disk_almost_full(&self) -> bool {
+        self.disk_used >= 90
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
