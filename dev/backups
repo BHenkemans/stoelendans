@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A stand-in for geproxy's `backups` with made-up teams, to work on the page
-# without a contest. Moving team 3 ends "not assigned", team 4 fails.
+# without a contest. Moving team 3 ends "not assigned", moving to 10.0.0.62 fails.
 case "$1" in
 state)
   cat <<'JSON'
@@ -31,8 +31,8 @@ move | rollback | now | assign)
     echo "backups: the files are on $3, but the seat is not assigned: run backups assign $2 $3" >&2
     exit 3
   fi
-  if [ "$2" = 4 ]; then
-    echo "backups: 10.0.0.54 is not reachable" >&2
+  if [ "$1" = move ] && [ "$3" = 10.0.0.62 ]; then
+    echo "backups: 10.0.0.62 is not reachable" >&2
     exit 1
   fi
   echo "backups: done"

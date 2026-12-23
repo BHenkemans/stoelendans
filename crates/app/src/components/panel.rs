@@ -124,6 +124,12 @@ pub fn ActionPanel(
             } else {
                 format!("The files on {ip} are replaced with the backup of {backup}.")
             }];
+            if let (Some(old), Some(latest), true) = (old, backups.first(), *fresh) {
+                lines.push(format!(
+                    "If {old} cannot be reached, the backup of {} is used instead.",
+                    backup_label(latest)
+                ));
+            }
             if let Some(old) = old.filter(|_| !*fresh) {
                 lines.push(format!(
                     "Work done on {old} after that backup is not taken along."
