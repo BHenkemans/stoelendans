@@ -24,7 +24,7 @@ team)
 move | rollback | now | assign)
   echo "backups: $*"
   for step in copying restoring logging; do
-    sleep 2
+    sleep 4
     echo "backups: $step…"
   done
   if [ "$1" = move ] && [ "$2" = 3 ]; then

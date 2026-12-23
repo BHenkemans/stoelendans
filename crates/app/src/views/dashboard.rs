@@ -1,8 +1,10 @@
 use crate::components::{
-    ActionPanel, FreeSeats, Header, History, Jobs, Mode, SeatMap, StatusDot, TeamList, use_toasts,
+    ActionPanel, BusySeats, FreeSeats, Header, History, Jobs, Mode, SeatMap, StatusDot, TeamList,
+    use_toasts,
 };
 use crate::{api, live::use_live_snapshot};
 use dioxus::prelude::*;
+use std::collections::{BTreeMap, BTreeSet};
 use stoelendans_core::{Action, JobStatus, Snapshot, Station, team_at};
 
 /// The one page: the chosen team's actions, running jobs, the room and the
@@ -42,6 +44,27 @@ pub fn Dashboard() -> Element {
         });
     };
 
+    // What running jobs hold, by machine and by team.
+    let running = || {
+        snapshot
+            .jobs
+            .iter()
+            .filter(|j| j.status == JobStatus::Running)
+    };
+    let busy_seats: BTreeMap<String, String> = running()
+        .flat_map(|job| job.seats().map(|ip| (ip.to_string(), job.title.clone())))
+        .collect();
+    let busy_teams: BTreeSet<String> = running()
+        .map(|job| job.team_id.clone())
+        .chain(snapshot.state.iter().flat_map(|state| {
+            state
+                .teams
+                .iter()
+                .filter(|t| t.ip.as_ref().is_some_and(|ip| busy_seats.contains_key(ip)))
+                .map(|t| t.id.clone())
+        }))
+        .collect();
+
     let loom = snapshot.state.as_ref().is_none_or(|state| state.loom);
     let failed = snapshot.error.is_some();
 
@@ -56,15 +79,16 @@ pub fn Dashboard() -> Element {
                 if let Some(team) = state.teams.iter().find(|t| Some(&t.id) == selected().as_ref()).cloned() {
                     ActionPanel {
                         key: "{team.id}",
-                        busy: snapshot
-                            .jobs
-                            .iter()
-                            .any(|j| j.status == JobStatus::Running && j.team_id == team.id),
+                        busy: busy_teams.contains(&team.id),
+                        busy_seats: busy_seats.clone(),
                         team,
                         state: state.clone(),
                         mode,
                         target,
-                        on_close: move |_| selected.set(None),
+                        on_close: move |_| {
+                            selected.set(None);
+                            target.set(None);
+                        },
                     }
                 }
                 if !snapshot.jobs.is_empty() {
@@ -75,8 +99,21 @@ pub fn Dashboard() -> Element {
                     class: if state.map.is_some() { "lg:grid-cols-[3fr_2fr]" },
                     div { class: "flex min-w-0 flex-col gap-6",
                         class: if state.map.is_some() { "lg:order-2" },
-                        TeamList { teams: state.teams.clone(), selected: selected(), on_select: select }
-                        FreeSeats { stations: free_seats(&state.stations, &state) }
+                        if !busy_seats.is_empty() {
+                            BusySeats { seats: busy_seats.clone() }
+                        }
+                        TeamList {
+                            teams: state.teams.clone(),
+                            selected: selected(),
+                            busy: busy_teams.clone(),
+                            on_select: select,
+                        }
+                        FreeSeats {
+                            stations: free_seats(&state.stations, &state)
+                                .into_iter()
+                                .filter(|s| !busy_seats.contains_key(&s.ip))
+                                .collect::<Vec<_>>(),
+                        }
                     }
                     if let Some(map) = state.map.clone() {
                         div { class: "min-w-0 lg:order-1",
@@ -84,11 +121,15 @@ pub fn Dashboard() -> Element {
                                 map,
                                 selected: selected(),
                                 target: if mode() == Mode::Move && selected().is_some() { target() } else { None },
+                                busy: busy_seats.clone(),
                                 on_seat: {
                                     let state = state.clone();
+                                    let busy_seats = busy_seats.clone();
                                     move |ip: String| {
                                         if let Some(team) = team_at(&state.teams, &ip) {
                                             select(team.id.clone());
+                                        } else if let Some(job) = busy_seats.get(&ip) {
+                                            toasts.info(format!("{ip} is busy: {job}"));
                                         } else if selected().is_none() || mode() != Mode::Move {
                                             toasts.info("Choose a team to move first, then its new seat.");
                                         } else if state.stations.iter().any(|s| s.ip == ip && s.connected) {

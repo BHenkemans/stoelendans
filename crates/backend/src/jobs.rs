@@ -17,8 +17,8 @@ const KEPT_LINES: usize = 500;
 const UNASSIGNED: i32 = 3;
 
 impl Backups {
-    /// Starts `action` for `by`, unless a running job has the same team or
-    /// writes to the same seat. Returns the job's id.
+    /// Starts `action` for `by`, unless a running job has the same team or one
+    /// of the same machines. Returns the job's id.
     pub fn start(self: &Arc<Self>, action: Action, by: &str) -> Result<u64, String> {
         let mut started = Err(String::new());
         self.snapshot.send_if_modified(|snapshot| {
@@ -27,14 +27,15 @@ impl Backups {
                 .as_ref()
                 .and_then(|state| state.teams.iter().find(|t| t.id == action.team()));
             let name = team.map_or(action.team(), |t| &t.name);
-            let target = action
-                .new_seat()
-                .or_else(|| team.and_then(|t| t.ip.as_deref()))
-                .map(String::from);
+            let from = team.and_then(|t| t.ip.clone());
+            let target = action.new_seat().map(String::from).or_else(|| from.clone());
 
             let busy = snapshot.jobs.iter().find(|job| {
                 job.status == JobStatus::Running
-                    && (job.team_id == action.team() || (target.is_some() && job.target == target))
+                    && (job.team_id == action.team()
+                        || job
+                            .seats()
+                            .any(|ip| [&target, &from].iter().any(|s| s.as_deref() == Some(ip))))
             });
             if let Some(busy) = busy {
                 started = Err(format!("Wait for “{}” to finish.", busy.title));
@@ -49,6 +50,7 @@ impl Backups {
                 title: action.title(name),
                 team_id: action.team().to_string(),
                 target,
+                from,
                 lines: Vec::new(),
                 status: JobStatus::Running,
             };

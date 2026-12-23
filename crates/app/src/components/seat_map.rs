@@ -1,4 +1,5 @@
 use dioxus::prelude::*;
+use std::collections::BTreeMap;
 use stoelendans_core::{
     Map, Seat, SeatStatus, State, Station, age_text, last_part, seat_status, team_at,
 };
@@ -11,6 +12,7 @@ pub fn SeatMap(
     map: Map,
     selected: Option<String>,
     target: Option<String>,
+    busy: BTreeMap<String, String>,
     on_seat: EventHandler<String>,
 ) -> Element {
     let (x, y, width, height) = map.view_box();
@@ -58,6 +60,7 @@ pub fn SeatMap(
                             team_at(&state.teams, ip).is_some_and(|t| Some(&t.id) == selected.as_ref())
                         }),
                         target: seat.ip.is_some() && seat.ip == target,
+                        busy: seat.ip.as_ref().and_then(|ip| busy.get(ip).cloned()),
                         on_seat,
                     }
                 }
@@ -74,6 +77,8 @@ fn MapSeat(
     state: State,
     selected: bool,
     target: bool,
+    /// The running job working on this machine.
+    busy: Option<String>,
     on_seat: EventHandler<String>,
 ) -> Element {
     let (tx, ty) = seat.table();
@@ -117,13 +122,27 @@ fn MapSeat(
             format!("{}, last backup {}", team.name, age_text(team.age)),
         ),
     };
-    if target {
+    let label = match &busy {
+        Some(job) => format!("busy: {job}"),
+        None => label,
+    };
+    if busy.is_some() {
+        fill = "fill-violet-500/40 stroke-violet-400";
+    } else if target {
         fill = "fill-ok-bg stroke-emerald-500";
     } else if selected {
         fill = "fill-raised stroke-emerald-500";
     }
-    let stroke = if target || selected { "12" } else { "5" };
-    let dashed = if station.connected && team_at(&state.teams, &station.ip).is_none() && !target {
+    let stroke = if target || selected || busy.is_some() {
+        "12"
+    } else {
+        "5"
+    };
+    let dashed = if busy.is_none()
+        && station.connected
+        && team_at(&state.teams, &station.ip).is_none()
+        && !target
+    {
         "18 10"
     } else {
         "none"
@@ -136,6 +155,7 @@ fn MapSeat(
     rsx! {
         g {
             class: "cursor-pointer outline-none [&:focus-visible>rect]:stroke-sky-400",
+            class: if busy.is_some() { "motion-safe:animate-pulse" },
             role: "button",
             tabindex: "0",
             "aria-label": "{aria}",
@@ -180,6 +200,7 @@ fn Legend() -> Element {
         ("bg-bad-bg border-bad-line", "Offline"),
         ("border-dashed border-edge", "Free"),
         ("bg-info-bg border-info-line", "Free, has old files"),
+        ("bg-violet-500/40 border-violet-400", "Busy with a job"),
     ];
     rsx! {
         ul { class: "flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted",

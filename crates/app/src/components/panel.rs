@@ -3,7 +3,8 @@
 use super::{ui, use_toasts};
 use crate::api;
 use dioxus::prelude::*;
-use stoelendans_core::{Action, State, Team, backup_label, team_at};
+use std::collections::BTreeMap;
+use stoelendans_core::{Action, State, Station, Team, backup_label, team_at};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Mode {
@@ -20,8 +21,10 @@ pub fn ActionPanel(
     state: State,
     mode: Signal<Mode>,
     target: Signal<Option<String>>,
-    /// A job for this team is running.
+    /// A job for this team or its seat is running.
     busy: bool,
+    /// The machines running jobs work on, with the job's title.
+    busy_seats: BTreeMap<String, String>,
     on_close: EventHandler,
 ) -> Element {
     // Empty is the latest backup, whichever that is when the job starts.
@@ -58,10 +61,11 @@ pub fn ActionPanel(
         .filter(|s| team_at(&state.teams, &s.ip).is_none())
         .cloned()
         .collect();
+    let usable = |s: &Station| s.connected && !busy_seats.contains_key(&s.ip);
     // The chosen seat may have been taken or gone offline since.
     let new_seat = free
         .iter()
-        .find(|s| s.connected && Some(&s.ip) == target().as_ref());
+        .find(|s| usable(s) && Some(&s.ip) == target().as_ref());
     let leftover = new_seat.and_then(|s| s.leftover.clone());
     let new_seat = new_seat.map(|s| s.ip.clone());
     let old_connected = state
@@ -169,6 +173,8 @@ pub fn ActionPanel(
             match api::run(action).await {
                 Ok(()) => {
                     toasts.info("Started. Follow it under Jobs.");
+                    // Done choosing: the machines show as busy from here on.
+                    on_close.call(());
                 }
                 Err(e) => {
                     toasts.error(api::error_message(&e));
@@ -231,11 +237,14 @@ pub fn ActionPanel(
                             option {
                                 key: "{station.ip}",
                                 value: "{station.ip}",
-                                disabled: !station.connected,
+                                disabled: !usable(station),
                                 selected: new_seat.as_ref() == Some(&station.ip),
                                 "{station.ip}"
                                 if !station.connected {
                                     " (offline)"
+                                }
+                                if busy_seats.contains_key(&station.ip) {
+                                    " (busy)"
                                 }
                                 if let Some(other) = &station.leftover {
                                     " (still has the files of {other})"
@@ -309,7 +318,7 @@ pub fn ActionPanel(
             }
 
             if busy {
-                p { class: "text-sm text-muted", "A job for this team is running." }
+                p { class: "text-sm text-muted", "A job for this team or its seat is running." }
             }
             if asking {
                 div {

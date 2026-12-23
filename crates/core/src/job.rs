@@ -130,8 +130,17 @@ pub struct Job {
     pub team_id: String,
     /// The seat the job writes to.
     pub target: Option<String>,
+    /// Where the team sat when the job started.
+    pub from: Option<String>,
     pub lines: Vec<String>,
     pub status: JobStatus,
+}
+
+impl Job {
+    /// The machines the job works on; the same one may come twice.
+    pub fn seats(&self) -> impl Iterator<Item = &str> {
+        self.target.iter().chain(&self.from).map(String::as_str)
+    }
 }
 
 /// Everything the page shows.

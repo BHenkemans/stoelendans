@@ -12,5 +12,5 @@ pub use history::History;
 pub use jobs::Jobs;
 pub use panel::{ActionPanel, Mode};
 pub use seat_map::SeatMap;
-pub use teams::{FreeSeats, TeamList};
+pub use teams::{BusySeats, FreeSeats, TeamList};
 pub use toast::{ToastHost, use_toasts};

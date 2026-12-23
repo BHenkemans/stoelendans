@@ -1,5 +1,6 @@
 use super::ui;
 use dioxus::prelude::*;
+use std::collections::{BTreeMap, BTreeSet};
 use stoelendans_core::{Station, Team, age_text, last_part};
 
 /// Every team with its seat and how old its backup is, narrowed by a search.
@@ -7,6 +8,8 @@ use stoelendans_core::{Station, Team, age_text, last_part};
 pub fn TeamList(
     teams: Vec<Team>,
     selected: Option<String>,
+    /// Teams a running job touches.
+    busy: BTreeSet<String>,
     on_select: EventHandler<String>,
 ) -> Element {
     let mut search = use_signal(String::new);
@@ -65,7 +68,11 @@ pub fn TeamList(
                             }
                         }
                     }
-                    if team.latest.is_none() {
+                    if busy.contains(&team.id) {
+                        span { class: "shrink-0 rounded border border-violet-400 bg-violet-500/30 px-2 py-0.5 text-xs font-semibold motion-safe:animate-pulse",
+                            "Busy"
+                        }
+                    } else if team.latest.is_none() {
                         Mark { text: "No backup" }
                     } else if team.outdated() {
                         Mark { text: "Outdated backup" }
@@ -126,6 +133,33 @@ pub fn FreeSeats(stations: Vec<Station>) -> Element {
                         if let Some(team) = &station.leftover {
                             div { class: "text-sm font-medium text-info-fg", "Still has the files of {team}" }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The machines running jobs work on, apart from the others: nothing else can
+/// be done with them until the job ends.
+#[component]
+pub fn BusySeats(seats: BTreeMap<String, String>) -> Element {
+    rsx! {
+        section { class: "flex flex-col gap-3",
+            h2 { class: ui::HEADING,
+                "BUSY "
+                span { class: "text-subtle", "({seats.len()})" }
+            }
+            for (ip , job) in seats {
+                div {
+                    key: "{ip}",
+                    class: "flex items-center gap-4 rounded-lg border border-violet-400 bg-violet-500/20 px-4 py-3",
+                    div { class: "rounded-full ring-2 ring-violet-400 motion-safe:animate-pulse",
+                        SeatNumber { ip: ip.clone() }
+                    }
+                    div { class: "min-w-0 flex-1",
+                        div { class: "font-semibold", "{ip}" }
+                        div { class: "text-sm text-muted", "{job}" }
                     }
                 }
             }
