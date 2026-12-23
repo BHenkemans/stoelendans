@@ -7,6 +7,7 @@ use stoelendans_core::{Station, Team, age_text, last_part};
 #[component]
 pub fn TeamList(
     teams: Vec<Team>,
+    stations: Vec<Station>,
     selected: Option<String>,
     /// Teams a running job touches.
     busy: BTreeSet<String>,
@@ -46,9 +47,10 @@ pub fn TeamList(
             for team in shown {
                 button {
                     key: "{team.id}",
-                    class: "flex items-center gap-4 px-4 py-3 text-left hover:bg-raised {ui::PANEL}",
+                    class: "flex items-center gap-4 px-4 py-3 text-left hover:bg-raised disabled:cursor-default disabled:opacity-60 disabled:hover:bg-panel/60 {ui::PANEL}",
                     class: if selected.as_ref() == Some(&team.id) { "border-emerald-500!" },
                     r#type: "button",
+                    disabled: !team.recoverable(&stations),
                     aria_pressed: selected.as_ref() == Some(&team.id),
                     onclick: {
                         let id = team.id.clone();
@@ -65,6 +67,9 @@ pub fn TeamList(
                             }
                             if team.latest.is_some() {
                                 " · backup {age_text(team.age)}"
+                            }
+                            if !team.recoverable(&stations) {
+                                " · nothing to restore"
                             }
                         }
                     }

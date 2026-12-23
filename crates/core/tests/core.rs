@@ -58,6 +58,16 @@ fn a_backup_is_outdated_after_fifteen_minutes() {
 }
 
 #[test]
+fn a_team_without_backup_needs_its_machine() {
+    let mut team = team(None);
+    assert!(team.recoverable(&[station("10.0.0.51", true, None)]));
+    assert!(!team.recoverable(&[station("10.0.0.51", false, None)]));
+    assert!(!team.recoverable(&[station("10.0.0.52", true, None)]));
+    team.latest = Some("10.0.0.51/team.20261223T1530".into());
+    assert!(team.recoverable(&[]));
+}
+
+#[test]
 fn offline_wins_and_free_seats_say_whose_files_they_hold() {
     let teams = [team(Some(0))];
     assert_eq!(

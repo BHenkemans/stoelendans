@@ -104,6 +104,7 @@ pub fn Dashboard() -> Element {
                         }
                         TeamList {
                             teams: state.teams.clone(),
+                            stations: state.stations.clone(),
                             selected: selected(),
                             busy: busy_teams.clone(),
                             on_select: select,
@@ -127,7 +128,16 @@ pub fn Dashboard() -> Element {
                                     let busy_seats = busy_seats.clone();
                                     move |ip: String| {
                                         if let Some(team) = team_at(&state.teams, &ip) {
-                                            select(team.id.clone());
+                                            if team.recoverable(&state.stations) {
+                                                select(team.id.clone());
+                                            } else {
+                                                toasts.error(
+                                                    format!(
+                                                        "{} has no backup and {ip} cannot be reached: nothing to restore.",
+                                                        team.name,
+                                                    ),
+                                                );
+                                            }
                                         } else if let Some(job) = busy_seats.get(&ip) {
                                             toasts.info(format!("{ip} is busy: {job}"));
                                         } else if selected().is_none() || mode() != Mode::Move {

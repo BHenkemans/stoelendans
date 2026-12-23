@@ -36,6 +36,15 @@ impl Team {
     pub fn outdated(&self) -> bool {
         self.age.is_none_or(|age| age > OUTDATED_AFTER)
     }
+
+    /// Whether anything can be done for the team: there is a backup to
+    /// restore, or a connected machine to make one from.
+    pub fn recoverable(&self, stations: &[Station]) -> bool {
+        self.latest.is_some()
+            || stations
+                .iter()
+                .any(|s| s.connected && Some(&s.ip) == self.ip.as_ref())
+    }
 }
 
 // Loom's seats: a 200 by 80 table with the chair side above it, turned around

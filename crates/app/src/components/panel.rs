@@ -72,7 +72,9 @@ pub fn ActionPanel(
         .stations
         .iter()
         .any(|s| s.connected && Some(&s.ip) == team.ip.as_ref());
-    let take_fresh = fresh() && old_connected;
+    // Without any backup, a new one is the only thing there is to move.
+    let no_backup = team.latest.is_none();
+    let take_fresh = (fresh() || no_backup) && old_connected;
 
     let action = match mode() {
         Mode::Move => new_seat
@@ -128,11 +130,16 @@ pub fn ActionPanel(
             } else {
                 format!("The files on {ip} are replaced with the backup of {backup}.")
             }];
-            if let (Some(old), Some(latest), true) = (old, backups.first(), *fresh) {
-                lines.push(format!(
-                    "If {old} cannot be reached, the backup of {} is used instead.",
-                    backup_label(latest)
-                ));
+            if let Some(old) = old.filter(|_| *fresh) {
+                lines.push(match backups.first() {
+                    Some(latest) => format!(
+                        "If {old} cannot be reached, the backup of {} is used instead.",
+                        backup_label(latest)
+                    ),
+                    None => format!(
+                        "If {old} cannot be reached, nothing is moved: there is no earlier backup."
+                    ),
+                });
             }
             if let Some(old) = old.filter(|_| !*fresh) {
                 lines.push(format!(
@@ -207,6 +214,18 @@ pub fn ActionPanel(
                     "✕"
                 }
             }
+            if no_backup {
+                p {
+                    class: "rounded-lg border border-warn-line bg-warn-bg px-4 py-3 text-sm font-medium text-warn-fg",
+                    role: "alert",
+                    "There is no backup of {team.name} yet, so there is nothing to roll back to. "
+                    if old_connected {
+                        "Use “Back up now” to make one; a move takes a fresh backup of their seat."
+                    } else {
+                        "Their seat cannot be reached to make one."
+                    }
+                }
+            }
             div {
                 class: "flex w-fit gap-0.5 rounded-md border border-edge bg-panel/60 p-0.5",
                 role: "group",
@@ -214,8 +233,9 @@ pub fn ActionPanel(
                 for (value , label) in [(Mode::Move, "Move"), (Mode::Rollback, "Roll back"), (Mode::Now, "Back up now")] {
                     button {
                         key: "{label}",
-                        class: "rounded px-3 py-1 text-sm text-subtle hover:text-fg aria-pressed:bg-raised aria-pressed:text-fg",
+                        class: "rounded px-3 py-1 text-sm text-subtle hover:text-fg disabled:cursor-default disabled:opacity-40 disabled:hover:text-subtle aria-pressed:bg-raised aria-pressed:text-fg",
                         r#type: "button",
+                        disabled: value == Mode::Rollback && no_backup,
                         aria_pressed: mode() == value,
                         onclick: move |_| {
                             confirming.set(None);
@@ -261,6 +281,7 @@ pub fn ActionPanel(
                         legend { class: "sr-only", "Which files to take along" }
                         Radio {
                             name: "source",
+                            disabled: no_backup,
                             checked: !take_fresh,
                             onchange: move |_| fresh.set(false),
                             "Use the latest backup"
@@ -394,10 +415,19 @@ fn BackupPicker(backups: Vec<String>, picked: Signal<String>) -> Element {
 }
 
 #[component]
-fn Radio(name: String, checked: bool, onchange: EventHandler, children: Element) -> Element {
+fn Radio(
+    name: String,
+    checked: bool,
+    onchange: EventHandler,
+    #[props(default)] disabled: bool,
+    children: Element,
+) -> Element {
     rsx! {
-        label { class: "flex items-center gap-2",
+        label {
+            class: "flex items-center gap-2",
+            class: if disabled { "opacity-50" },
             input {
+                disabled,
                 r#type: "radio",
                 class: "size-4 accent-emerald-600",
                 name,

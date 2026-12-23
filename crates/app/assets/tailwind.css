@@ -780,6 +780,9 @@
   .accent-emerald-600 {
     accent-color: var(--color-emerald-600);
   }
+  .opacity-50 {
+    opacity: 50%;
+  }
   .opacity-60 {
     opacity: 60%;
   }
@@ -891,9 +894,40 @@
       cursor: default;
     }
   }
+  .disabled\:opacity-40 {
+    &:disabled {
+      opacity: 40%;
+    }
+  }
   .disabled\:opacity-50 {
     &:disabled {
       opacity: 50%;
+    }
+  }
+  .disabled\:opacity-60 {
+    &:disabled {
+      opacity: 60%;
+    }
+  }
+  .disabled\:hover\:bg-panel\/60 {
+    &:disabled {
+      &:hover {
+        @media (hover: hover) {
+          background-color: color-mix(in srgb, oklch(21% 0.006 285.885) 60%, transparent);
+          @supports (color: color-mix(in lab, red, red)) {
+            background-color: color-mix(in oklab, var(--color-panel) 60%, transparent);
+          }
+        }
+      }
+    }
+  }
+  .disabled\:hover\:text-subtle {
+    &:disabled {
+      &:hover {
+        @media (hover: hover) {
+          color: var(--color-subtle);
+        }
+      }
     }
   }
   .aria-pressed\:bg-raised {
