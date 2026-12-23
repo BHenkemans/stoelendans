@@ -17,6 +17,10 @@ tokio = { version = "1.54.1", features = ["rt-multi-thread"], optional = true }
 tokio-stream = { version = "0.1.19", features = ["sync"], optional = true }
 tower-sessions = { version = "0.15.0", default-features = false, features = ["axum-core", "memory-store"], optional = true }
 
+[dev-dependencies]
+tokio = { version = "1.54.1", features = ["macros", "rt"] }
+tower = { version = "0.5.3", features = ["util"] }
+
 [features]
 default = ["web"]
 web = ["dioxus/web"]

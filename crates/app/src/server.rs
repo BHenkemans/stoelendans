@@ -5,7 +5,7 @@ use crate::login;
 use anyhow::Context;
 use dioxus::prelude::*;
 use dioxus::server::axum::{
-    Extension,
+    Extension, Router,
     extract::Request,
     http::{HeaderMap, StatusCode, header},
     middleware::{Next, from_fn},
@@ -13,7 +13,7 @@ use dioxus::server::axum::{
     routing::{get, post},
 };
 use std::sync::Arc;
-use stoelendans_backend::{Backups, Command, accounts::Accounts, csrf};
+use stoelendans_backend::{Backups, Command, accounts::Accounts};
 use tower_sessions::{
     Expiry, MemoryStore, Session, SessionManagerLayer,
     cookie::{SameSite, time::Duration},
@@ -44,28 +44,34 @@ pub fn run(app: fn() -> Element) -> anyhow::Result<()> {
     let poller = Arc::clone(&backups);
     tokio::spawn(async move { poller.poll_forever().await });
     // Sessions live in memory: a restart logs everyone out.
-    let sessions = SessionManagerLayer::new(MemoryStore::default())
+    let store = MemoryStore::default();
+
+    dioxus::serve(move || {
+        let (backups, accounts) = (Arc::clone(&backups), Arc::clone(&accounts));
+        let store = store.clone();
+        async move {
+            let site = dioxus::server::router(app)
+                .route("/login", get(login::page).post(login::log_in))
+                .route("/logout", post(login::log_out))
+                .layer(Extension(backups))
+                .layer(Extension(accounts));
+            Ok(protect(site, store))
+        }
+    })
+}
+
+/// Puts the login and the refusal of other sites' writes in front of `site`.
+fn protect(site: Router, store: MemoryStore) -> Router {
+    let sessions = SessionManagerLayer::new(store)
         .with_name("stoelendans_session")
         // Served over HTTPS by the proxy; browsers also accept it on localhost.
         .with_secure(true)
         .with_same_site(SameSite::Lax)
         .with_expiry(Expiry::OnInactivity(Duration::hours(12)));
-
-    dioxus::serve(move || {
-        let (backups, accounts) = (Arc::clone(&backups), Arc::clone(&accounts));
-        let sessions = sessions.clone();
-        async move {
-            Ok(dioxus::server::router(app)
-                .route("/login", get(login::page).post(login::log_in))
-                .route("/logout", post(login::log_out))
-                .layer(Extension(backups))
-                .layer(Extension(accounts))
-                .layer(from_fn(require_login))
-                // Wraps `require_login`: it provides the `Session`.
-                .layer(sessions)
-                .layer(from_fn(refuse_cross_site)))
-        }
-    })
+    site.layer(from_fn(require_login))
+        // Wraps `require_login`: it provides the `Session`.
+        .layer(sessions)
+        .layer(from_fn(refuse_cross_site))
 }
 
 /// Sends visitors who aren't logged in to the login page, or answers 401 on
@@ -88,20 +94,79 @@ async fn require_login(session: Session, request: Request, next: Next) -> Respon
     }
 }
 
+/// Keeps other sites from starting jobs through a logged-in browser. Browsers
+/// send `Origin` with every write; what sends none is no browser.
 async fn refuse_cross_site(request: Request, next: Next) -> Response {
+    let headers: &HeaderMap = request.headers();
     // `dx serve` proxies with its own `Host`, so no origin would ever match.
-    if cfg!(debug_assertions) && request.headers().contains_key("x-proxied-by-dioxus") {
+    if cfg!(debug_assertions) && headers.contains_key("x-proxied-by-dioxus") {
         return next.run(request).await;
     }
-    let headers: &HeaderMap = request.headers();
     let text = |name| headers.get(name).and_then(|v| v.to_str().ok());
-    if csrf::is_cross_site_write(
-        request.method().is_safe(),
-        text(header::ORIGIN),
-        text(header::HOST),
-        text(header::CONTENT_TYPE),
-    ) {
+    let other_site = text(header::ORIGIN)
+        .is_some_and(|o| o.split_once("://").map(|(_, host)| host) != text(header::HOST));
+    if other_site && !request.method().is_safe() {
         return StatusCode::FORBIDDEN.into_response();
     }
     next.run(request).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dioxus::server::axum::body::Body;
+    use tower::ServiceExt;
+
+    async fn answer(site: &Router, request: &str, headers: &[(&str, &str)]) -> Response {
+        let (method, path) = request.split_once(' ').unwrap();
+        let mut request = Request::builder().method(method).uri(path);
+        for (name, value) in headers {
+            request = request.header(*name, *value);
+        }
+        let request = request.body(Body::empty()).unwrap();
+        site.clone().oneshot(request).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn only_the_logged_in_get_past_the_login_page() {
+        let log_in = |session: Session| async move {
+            session.insert(SESSION_USER, "luuk").await.unwrap();
+        };
+        let site = protect(
+            Router::new()
+                .route("/", get(|| async {}))
+                .route("/api/snapshot", get(|| async {}))
+                .route("/api/run", post(|| async {}))
+                .route("/login", get(|| async {}).post(log_in)),
+            MemoryStore::default(),
+        );
+
+        let page = answer(&site, "GET /", &[]).await;
+        assert_eq!(page.headers()[header::LOCATION], "/login");
+        for request in ["GET /api/snapshot", "POST /api/run"] {
+            let status = answer(&site, request, &[]).await.status();
+            assert_eq!(status, StatusCode::UNAUTHORIZED, "{request}");
+        }
+        assert_eq!(answer(&site, "GET /login", &[]).await.status(), 200);
+
+        let login = answer(&site, "POST /login", &[]).await;
+        let cookie = login.headers()[header::SET_COOKIE].to_str().unwrap();
+        let cookie = cookie.split(';').next().unwrap();
+        for request in ["GET /", "GET /api/snapshot", "POST /api/run"] {
+            let status = answer(&site, request, &[("cookie", cookie)]).await.status();
+            assert_eq!(status, 200, "{request}");
+        }
+
+        // Another site's page, in the browser of someone who is logged in.
+        for (origin, status) in [("https://here", 200), ("https://evil", 403), ("null", 403)] {
+            let headers = [
+                ("cookie", cookie),
+                ("host", "here"),
+                ("origin", origin),
+                ("content-type", "application/json"),
+            ];
+            let got = answer(&site, "POST /api/run", &headers).await.status();
+            assert_eq!(got, status, "{origin}");
+        }
+    }
 }

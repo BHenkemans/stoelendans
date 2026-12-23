@@ -2,7 +2,6 @@
 
 use crate::Backups;
 use anyhow::{Context, bail};
-use jiff::{Timestamp, tz::TimeZone};
 use serde::de::DeserializeOwned;
 use std::time::Duration;
 use stoelendans_core::{Record, State};
@@ -35,25 +34,20 @@ impl Backups {
             anyhow::Ok((state, history))
         }
         .await;
-        self.snapshot.send_if_modified(|snapshot| {
-            let before = (
-                snapshot.state.clone(),
-                snapshot.history.len(),
-                snapshot.error.clone(),
-            );
-            match read {
-                Ok((state, history)) => {
-                    snapshot.seen_at = (!state.loom).then(|| local_time(state.seen)).flatten();
-                    let newer = history != snapshot.history;
-                    snapshot.state = Some(state);
-                    snapshot.history = history;
-                    snapshot.error = None;
-                    newer || before.0 != snapshot.state || before.2.is_some()
-                }
-                Err(e) => {
-                    snapshot.error = Some(format!("{e:#}"));
-                    before.2 != snapshot.error
-                }
+        self.snapshot.send_if_modified(|snapshot| match read {
+            Ok((state, history)) => {
+                let changed = snapshot.error.take().is_some()
+                    || history != snapshot.history
+                    || Some(&state) != snapshot.state.as_ref();
+                snapshot.state = Some(state);
+                snapshot.history = history;
+                changed
+            }
+            Err(e) => {
+                let error = Some(format!("{e:#}"));
+                let changed = error != snapshot.error;
+                snapshot.error = error;
+                changed
             }
         });
     }
@@ -92,16 +86,4 @@ impl Backups {
         String::from_utf8(output.stdout)
             .with_context(|| format!("`backups {what}` printed no text"))
     }
-}
-
-/// `23 Dec 15:30` in the server's time zone; `None` for never.
-fn local_time(seconds: i64) -> Option<String> {
-    let time = Timestamp::from_second(seconds)
-        .ok()
-        .filter(|_| seconds > 0)?;
-    Some(
-        time.to_zoned_datetime(TimeZone::system())
-            .strftime("%-d %b %H:%M")
-            .to_string(),
-    )
 }

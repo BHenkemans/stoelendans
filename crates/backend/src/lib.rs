@@ -1,7 +1,6 @@
 //! The server's side: who may log in, what `backups` says and the jobs it runs.
 
 pub mod accounts;
-pub mod csrf;
 mod jobs;
 mod poller;
 

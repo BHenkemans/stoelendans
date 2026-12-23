@@ -38,6 +38,7 @@ Checks:
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+cargo test -p stoelendans --no-default-features --features server --locked
 cargo clippy -p stoelendans --no-default-features --features server -- -D warnings
 cargo check -p stoelendans --target wasm32-unknown-unknown
 ```

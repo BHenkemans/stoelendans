@@ -1,11 +1,11 @@
 use crate::components::{
     ActionPanel, BusySeats, FreeSeats, Header, History, Jobs, Mode, SeatMap, StatusDot, TeamList,
-    use_toasts,
+    Unassigned, use_toasts,
 };
 use crate::{api, live::use_live_snapshot};
 use dioxus::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
-use stoelendans_core::{Action, JobStatus, Snapshot, Station, team_at};
+use stoelendans_core::{Action, JobStatus, Snapshot, Station, team_at, time_label};
 
 /// The one page: the chosen team's actions, running jobs, the room and the
 /// history. Stays live.
@@ -91,8 +91,11 @@ pub fn Dashboard() -> Element {
                         },
                     }
                 }
+                if state.teams.iter().any(|t| t.unassigned) {
+                    Unassigned { state: state.clone(), busy: busy_teams.clone(), on_assign: assign }
+                }
                 if !snapshot.jobs.is_empty() {
-                    Jobs { jobs: snapshot.jobs.clone(), on_assign: assign }
+                    Jobs { jobs: snapshot.jobs.clone() }
                 }
                 div {
                     class: "grid items-start gap-6",
@@ -187,8 +190,8 @@ fn Banners(connected: bool, snapshot: Snapshot) -> Element {
         }
         if loom_down {
             Banner { colors: "border-warn-line bg-warn-bg text-warn-fg",
-                if let Some(seen) = &snapshot.seen_at {
-                    "Loom is not reachable. Showing teams and seats from {seen}. Moving still restores the files; assign the seat afterwards."
+                if let Some(seen) = state.and_then(|s| s.seen.as_deref()) {
+                    "Loom is not reachable. Showing teams and seats from {time_label(seen)}. Moving still restores the files; assign the seat afterwards."
                 } else {
                     "Loom is not reachable and has not been seen yet, so there are no teams to show."
                 }

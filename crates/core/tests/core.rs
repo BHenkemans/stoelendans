@@ -6,9 +6,9 @@ use stoelendans_core::{
 #[test]
 fn parses_what_backups_prints() {
     let state: State = serde_json::from_str(
-        r#"{"loom":false,"seen":1763500000,
-            "teams":[{"id":"1","name":"Alpha","ip":"10.0.0.51","latest":"10.0.0.51/team.20261223T1530","age":42},
-                     {"id":"2","name":"Beta","ip":null,"latest":null,"age":null}],
+        r#"{"loom":false,"seen":"2026-12-23T15:31:00+01:00",
+            "teams":[{"id":"1","name":"Alpha","ip":"10.0.0.51","unassigned":true,"latest":"10.0.0.51/team.20261223T1530","age":42},
+                     {"id":"2","name":"Beta","ip":null,"unassigned":false,"latest":null,"age":null}],
             "stations":[{"ip":"10.0.0.51","connected":true,"leftover":null}],
             "map":{"walls":[{"x1":0,"y1":0,"x2":800,"y2":0}],
                    "seats":[{"x":100,"y":100,"rotation":90,"ip":null}]}}"#,
@@ -32,6 +32,7 @@ fn team(age: Option<i64>) -> Team {
         id: "1".into(),
         name: "Alpha".into(),
         ip: Some("10.0.0.51".into()),
+        unassigned: false,
         latest: None,
         age,
     }

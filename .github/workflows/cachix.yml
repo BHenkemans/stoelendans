@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: cachix/install-nix-action@v31
-      # Pushes everything the build produces, dx and wasm-bindgen included, so later runs only rebuild Bode.
+      # Pushes everything the build produces, dx and wasm-bindgen included, so later runs only rebuild Stoelendans.
       - uses: cachix/cachix-action@v16
         with:
           name: gehack

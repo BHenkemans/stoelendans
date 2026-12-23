@@ -1,44 +1,23 @@
 use super::ui;
 use dioxus::prelude::*;
-use stoelendans_core::{Action, Job, JobStatus};
+use stoelendans_core::{Job, JobStatus};
 
-/// Running and recent jobs with their output, newest first. A done one leaves
-/// after a while: the history keeps it.
+/// Running and recent jobs with their output, newest first. Unless it
+/// failed, one leaves some time after it ends: the history keeps it.
 #[component]
-pub fn Jobs(jobs: Vec<Job>, on_assign: EventHandler<Action>) -> Element {
+pub fn Jobs(jobs: Vec<Job>) -> Element {
     rsx! {
         section { class: "flex flex-col gap-3",
             h2 { class: ui::HEADING, "JOBS" }
             for job in jobs.iter().rev() {
-                JobCard {
-                    key: "{job.id}",
-                    // Only while nothing later has assigned or is assigning this team.
-                    assign: assign_again(job, &jobs),
-                    job: job.clone(),
-                    on_assign,
-                }
+                JobCard { key: "{job.id}", job: job.clone() }
             }
         }
     }
 }
 
-fn assign_again(job: &Job, jobs: &[Job]) -> Option<Action> {
-    let settled = jobs.iter().any(|later| {
-        later.id > job.id
-            && later.team_id == job.team_id
-            && matches!(later.status, JobStatus::Running | JobStatus::Done)
-    });
-    if job.status != JobStatus::Unassigned || settled {
-        return None;
-    }
-    job.target.clone().map(|ip| Action::Assign {
-        team: job.team_id.clone(),
-        ip,
-    })
-}
-
 #[component]
-fn JobCard(job: Job, assign: Option<Action>, on_assign: EventHandler<Action>) -> Element {
+fn JobCard(job: Job) -> Element {
     let (colors, status) = match job.status {
         JobStatus::Running => ("border-info-line bg-info-bg text-info-fg", "running…"),
         JobStatus::Done => ("border-ok-line bg-ok-bg text-ok-fg", "done"),
@@ -59,14 +38,6 @@ fn JobCard(job: Job, assign: Option<Action>, on_assign: EventHandler<Action>) ->
                     div { class: "text-sm text-muted", "by {job.by}" }
                 }
                 span { class: "rounded border px-2 py-0.5 text-xs font-semibold {colors}", role: "status", "{status}" }
-                if let Some(assign) = assign {
-                    button {
-                        class: ui::BUTTON_OK,
-                        r#type: "button",
-                        onclick: move |_| on_assign.call(assign.clone()),
-                        "Assign seat"
-                    }
-                }
             }
             if !job.lines.is_empty() {
                 p { class: "break-words text-sm", "{last}" }

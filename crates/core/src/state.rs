@@ -5,8 +5,8 @@ use serde::{Deserialize, Serialize};
 pub struct State {
     /// `false`: loom did not answer; teams and seats are the last known ones.
     pub loom: bool,
-    /// When loom last answered, in seconds since the epoch; 0 for never.
-    pub seen: i64,
+    /// When loom last answered; `None` for never.
+    pub seen: Option<String>,
     pub teams: Vec<Team>,
     pub stations: Vec<Station>,
     pub map: Option<Map>,
@@ -18,6 +18,8 @@ pub struct Team {
     pub name: String,
     /// The seat: a station's address.
     pub ip: Option<String>,
+    /// The files were moved to `ip`, but loom does not have the seat yet.
+    pub unassigned: bool,
     /// The newest backup, as `<ip>/team.<time>`.
     pub latest: Option<String>,
     /// Seconds since that backup.

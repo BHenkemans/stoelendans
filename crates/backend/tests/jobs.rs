@@ -3,12 +3,12 @@ use stoelendans_backend::{Backups, Command};
 use stoelendans_core::{Action, Job, JobStatus};
 
 /// A `backups` that prints its arguments, one per line, and exits with the
-/// team's id; `assign` succeeds. Team 9 stays busy and sits at 10.0.0.51.
+/// team's id. Team 9 stays busy and sits at 10.0.0.51.
 fn fake(dir: &tempfile::TempDir) -> Arc<Backups> {
     let script = dir.path().join("backups");
     std::fs::write(
         &script,
-        "#!/bin/sh\n[ \"$1\" = history ] && echo [] && exit 0\n[ \"$1\" = state ] && echo '{\"loom\":true,\"seen\":0,\"stations\":[],\"map\":null,\"teams\":[{\"id\":\"9\",\"name\":\"Nine\",\"ip\":\"10.0.0.51\",\"latest\":null,\"age\":null}]}' && exit 0\nfor a in \"$@\"; do echo \"$a\"; done\necho oops >&2\n[ \"$2\" = 9 ] && exec sleep 30\n[ \"$1\" = assign ] && exit 0\nexit \"$2\"\n",
+        "#!/bin/sh\n[ \"$1\" = history ] && echo [] && exit 0\n[ \"$1\" = state ] && echo '{\"loom\":true,\"seen\":null,\"stations\":[],\"map\":null,\"teams\":[{\"id\":\"9\",\"name\":\"Nine\",\"ip\":\"10.0.0.51\",\"unassigned\":false,\"latest\":null,\"age\":null}]}' && exit 0\nfor a in \"$@\"; do echo \"$a\"; done\necho oops >&2\n[ \"$2\" = 9 ] && exec sleep 30\nexit \"$2\"\n",
     )
     .unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -90,23 +90,19 @@ async fn a_team_or_seat_takes_one_job_at_a_time() {
 
 // Not multi-threaded: only then can the test skip the 30 seconds.
 #[tokio::test]
-async fn a_done_job_leaves_after_a_while_with_the_move_it_settled() {
+async fn an_ended_job_leaves_after_a_while_unless_it_failed() {
     let dir = tempfile::tempdir().unwrap();
     let backups = fake(&dir);
-    let unassigned = backups.start(move_to("3", "10.0.0.52"), "luuk").unwrap();
-    finished(&backups, unassigned).await;
-    let failed = backups.start(move_to("1", "10.0.0.53"), "luuk").unwrap();
-    finished(&backups, failed).await;
-    let assign = Action::Assign {
-        team: "3".into(),
-        ip: "10.0.0.52".into(),
-    };
-    let assigned = backups.start(assign, "luuk").unwrap();
-    finished(&backups, assigned).await;
+    let mut ids = Vec::new();
+    for (team, ip) in [("0", "10.0.0.52"), ("3", "10.0.0.53"), ("1", "10.0.0.54")] {
+        let id = backups.start(move_to(team, ip), "luuk").unwrap();
+        finished(&backups, id).await;
+        ids.push(id);
+    }
 
     let listed = || -> Vec<u64> { backups.snapshot().jobs.iter().map(|j| j.id).collect() };
-    assert_eq!(listed(), [unassigned, failed, assigned]);
+    assert_eq!(listed(), ids);
     tokio::time::pause();
     tokio::time::sleep(Duration::from_secs(31)).await;
-    assert_eq!(listed(), [failed]);
+    assert_eq!(listed(), [ids[2]]);
 }

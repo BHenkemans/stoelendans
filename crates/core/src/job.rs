@@ -154,6 +154,4 @@ pub struct Snapshot {
     pub jobs: Vec<Job>,
     /// Why the state could not be read; the old one stays.
     pub error: Option<String>,
-    /// When loom last answered, in the server's time zone, while it does not.
-    pub seen_at: Option<String>,
 }
