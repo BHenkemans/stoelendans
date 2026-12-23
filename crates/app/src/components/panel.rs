@@ -1,0 +1,304 @@
+//! What can be done with the chosen team: move it, roll it back or back it up.
+
+use super::{ui, use_toasts};
+use crate::api;
+use dioxus::prelude::*;
+use stoelendans_core::{Action, State, Team, backup_label, team_at};
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Mode {
+    Move,
+    Rollback,
+    Now,
+}
+
+/// Keyed by team, so every choice starts afresh for the next one. `mode` and
+/// `target` live above: the map sets the target.
+#[component]
+pub fn ActionPanel(
+    team: Team,
+    state: State,
+    mode: Signal<Mode>,
+    target: Signal<Option<String>>,
+    /// A job for this team is running.
+    busy: bool,
+    on_close: EventHandler,
+) -> Element {
+    // Empty is the latest backup, whichever that is when the job starts.
+    let picked = use_signal(String::new);
+    let mut fresh = use_signal(|| false);
+    let mut backup_first = use_signal(|| None::<bool>);
+    let mut login = use_signal(|| false);
+    let toasts = use_toasts();
+
+    let (team_id, latest) = (team.id.clone(), team.latest.clone());
+    let list = use_resource(use_reactive!(|(team_id, latest)| async move {
+        let _new_backups_reload = latest;
+        api::team_backups(team_id).await
+    }));
+    let (backups, problem) = match list() {
+        None => (None, None),
+        Some(Ok(backups)) => (Some(backups), None),
+        Some(Err(e)) => (Some(Vec::new()), Some(api::error_message(&e))),
+    };
+    let backups_loaded = backups.is_some();
+    let backups = backups.unwrap_or_default();
+    let chosen = backups
+        .iter()
+        .find(|b| **b == picked())
+        .or_else(|| backups.first())
+        .cloned();
+    let explicit = chosen.clone().filter(|b| *b == picked());
+
+    let free: Vec<_> = state
+        .stations
+        .iter()
+        .filter(|s| team_at(&state.teams, &s.ip).is_none())
+        .cloned()
+        .collect();
+    // The chosen seat may have been taken or gone offline since.
+    let new_seat = free
+        .iter()
+        .find(|s| s.connected && Some(&s.ip) == target().as_ref());
+    let leftover = new_seat.and_then(|s| s.leftover.clone());
+    let new_seat = new_seat.map(|s| s.ip.clone());
+    let old_connected = state
+        .stations
+        .iter()
+        .any(|s| s.connected && Some(&s.ip) == team.ip.as_ref());
+    let take_fresh = fresh() && old_connected;
+
+    let action = match mode() {
+        Mode::Move => new_seat
+            .clone()
+            .filter(|_| take_fresh || chosen.is_some())
+            .map(|ip| Action::Move {
+                team: team.id.clone(),
+                ip,
+                backup: explicit.clone(),
+                fresh: take_fresh,
+                login: login(),
+            }),
+        Mode::Rollback => {
+            chosen
+                .clone()
+                .zip(backup_first())
+                .map(|(backup, first)| Action::Rollback {
+                    team: team.id.clone(),
+                    backup,
+                    backup_first: first,
+                    login: login(),
+                })
+        }
+        Mode::Now => team.ip.as_ref().map(|_| Action::Now {
+            team: team.id.clone(),
+        }),
+    };
+    let button = match mode() {
+        Mode::Move => match &new_seat {
+            Some(ip) => format!("Move {} to {ip}", team.name),
+            None => format!("Move {}", team.name),
+        },
+        Mode::Rollback => match &chosen {
+            Some(backup) => format!("Roll back {} to {}", team.name, backup_label(backup)),
+            None => format!("Roll back {}", team.name),
+        },
+        Mode::Now => format!("Back up {} now", team.name),
+    };
+
+    let start = move |action: Action| {
+        spawn(async move {
+            match api::run(action).await {
+                Ok(()) => {
+                    toasts.info("Started. Follow it under Jobs.");
+                }
+                Err(e) => {
+                    toasts.error(api::error_message(&e));
+                }
+            }
+        });
+    };
+
+    rsx! {
+        section { id: "panel", class: "flex flex-col gap-4 p-4 {ui::PANEL}",
+            div { class: "flex items-start justify-between gap-4",
+                div { class: "min-w-0",
+                    h2 { class: "truncate text-lg font-bold", "{team.name}" }
+                    p { class: "text-sm text-muted",
+                        if let Some(ip) = &team.ip {
+                            "Seat {ip}"
+                            if !old_connected {
+                                " (offline)"
+                            }
+                        } else {
+                            "No seat"
+                        }
+                    }
+                }
+                button {
+                    class: ui::BUTTON,
+                    r#type: "button",
+                    aria_label: "Close",
+                    onclick: move |_| on_close.call(()),
+                    "✕"
+                }
+            }
+            div {
+                class: "flex w-fit gap-0.5 rounded-md border border-edge bg-panel/60 p-0.5",
+                role: "group",
+                aria_label: "What to do",
+                for (value , label) in [(Mode::Move, "Move"), (Mode::Rollback, "Roll back"), (Mode::Now, "Back up now")] {
+                    button {
+                        key: "{label}",
+                        class: "rounded px-3 py-1 text-sm text-subtle hover:text-fg aria-pressed:bg-raised aria-pressed:text-fg",
+                        r#type: "button",
+                        aria_pressed: mode() == value,
+                        onclick: move |_| mode.set(value),
+                        "{label}"
+                    }
+                }
+            }
+
+            if mode() == Mode::Move {
+                label { class: "flex flex-col gap-1 text-sm",
+                    "New seat (or click a free seat on the map)"
+                    select {
+                        class: ui::INPUT,
+                        onchange: move |e| target.set(Some(e.value()).filter(|v| !v.is_empty())),
+                        option { value: "", selected: new_seat.is_none(), "Choose a seat…" }
+                        for station in free.iter() {
+                            option {
+                                key: "{station.ip}",
+                                value: "{station.ip}",
+                                disabled: !station.connected,
+                                selected: new_seat.as_ref() == Some(&station.ip),
+                                "{station.ip}"
+                                if !station.connected {
+                                    " (offline)"
+                                }
+                                if let Some(other) = &station.leftover {
+                                    " (still has the files of {other})"
+                                }
+                            }
+                        }
+                    }
+                }
+                if let Some(other) = &leftover {
+                    p { class: "text-sm text-warn-fg", "That seat still holds the files of {other}. Moving replaces them." }
+                }
+                if old_connected {
+                    fieldset { class: "flex flex-col gap-1 text-sm",
+                        legend { class: "sr-only", "Which files to take along" }
+                        Radio {
+                            name: "source",
+                            checked: !take_fresh,
+                            onchange: move |_| fresh.set(false),
+                            "Use the latest backup"
+                        }
+                        Radio {
+                            name: "source",
+                            checked: take_fresh,
+                            onchange: move |_| fresh.set(true),
+                            "Log out the old seat and take a fresh backup first"
+                        }
+                    }
+                }
+            }
+
+            if mode() == Mode::Rollback || (mode() == Mode::Move && !take_fresh) {
+                if !backups_loaded {
+                    p { class: "text-sm text-subtle", "Reading the backups…" }
+                } else if let Some(problem) = &problem {
+                    p { class: "text-sm text-bad-fg", role: "alert", "{problem}" }
+                } else if backups.is_empty() {
+                    p { class: "text-sm text-bad-fg", "There is no backup of this team yet." }
+                } else {
+                    BackupPicker { backups: backups.clone(), picked }
+                }
+            }
+
+            if mode() == Mode::Rollback {
+                fieldset { class: "flex flex-col gap-1 text-sm",
+                    legend { class: "sr-only", "Keep the current files?" }
+                    Radio {
+                        name: "before",
+                        checked: backup_first() == Some(true),
+                        onchange: move |_| backup_first.set(Some(true)),
+                        "Take a backup first"
+                    }
+                    Radio {
+                        name: "before",
+                        checked: backup_first() == Some(false),
+                        onchange: move |_| backup_first.set(Some(false)),
+                        "Roll back immediately: changes since the last backup are lost to the team"
+                    }
+                }
+            }
+
+            if mode() != Mode::Now {
+                label { class: "flex items-center gap-2 text-sm",
+                    input {
+                        r#type: "checkbox",
+                        class: "size-4 accent-emerald-600",
+                        checked: login(),
+                        onchange: move |e| login.set(e.checked()),
+                    }
+                    "Log the team in afterwards"
+                }
+            }
+
+            if busy {
+                p { class: "text-sm text-muted", "A job for this team is running." }
+            }
+            button {
+                class: ui::BUTTON_SAVE,
+                r#type: "button",
+                disabled: busy || action.is_none(),
+                onclick: move |_| {
+                    if let Some(action) = action.clone() {
+                        start(action);
+                    }
+                },
+                "{button}"
+            }
+        }
+    }
+}
+
+#[component]
+fn BackupPicker(backups: Vec<String>, picked: Signal<String>) -> Element {
+    rsx! {
+        label { class: "flex flex-col gap-1 text-sm",
+            "Backup"
+            select { class: ui::INPUT, onchange: move |e| picked.set(e.value()),
+                for (i , backup) in backups.iter().enumerate() {
+                    option {
+                        key: "{backup}",
+                        value: "{backup}",
+                        selected: *picked.read() == *backup,
+                        if i == 0 {
+                            "Latest: "
+                        }
+                        "{backup_label(backup)}"
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn Radio(name: String, checked: bool, onchange: EventHandler, children: Element) -> Element {
+    rsx! {
+        label { class: "flex items-center gap-2",
+            input {
+                r#type: "radio",
+                class: "size-4 accent-emerald-600",
+                name,
+                checked,
+                onchange: move |_| onchange.call(()),
+            }
+            {children}
+        }
+    }
+}

@@ -1,0 +1,17 @@
+[package]
+name = "stoelendans-backend"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+anyhow = "1.0.104"
+argon2 = "0.5"
+jiff = "1.0.3"
+serde = "1.0.229"
+serde_json = "1.0.154"
+stoelendans-core = { path = "../core" }
+tokio = { version = "1.54.1", features = ["sync", "rt", "time", "macros", "process", "io-util"] }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }

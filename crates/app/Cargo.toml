@@ -1,0 +1,23 @@
+[package]
+name = "stoelendans"
+version = "0.1.0"
+authors = ["Bartjan Henkemans <bartjan@henkemans.eu>"]
+edition = "2024"
+
+[dependencies]
+stoelendans-core = { path = "../core" }
+dioxus = { version = "0.7.1", features = ["fullstack"] }
+# Timers in the browser. Only client code calls them.
+gloo-timers = { version = "0.3.0", features = ["futures"] }
+
+# Server only, enabled by the `server` feature.
+anyhow = { version = "1.0.104", optional = true }
+stoelendans-backend = { path = "../backend", optional = true }
+tokio = { version = "1.54.1", features = ["rt-multi-thread"], optional = true }
+tokio-stream = { version = "0.1.19", features = ["sync"], optional = true }
+tower-sessions = { version = "0.15.0", default-features = false, features = ["axum-core", "memory-store"], optional = true }
+
+[features]
+default = ["web"]
+web = ["dioxus/web"]
+server = ["dioxus/server", "dep:anyhow", "dep:stoelendans-backend", "dep:tokio", "dep:tokio-stream", "dep:tower-sessions"]

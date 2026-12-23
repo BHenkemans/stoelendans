@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+/* Named colours, dark by default. `.light` on <html> swaps them, so components
+   use `bg-panel` instead of a dark and a light class each. */
+@theme {
+    --color-page: var(--color-zinc-950);
+    --color-panel: var(--color-zinc-900);
+    --color-raised: var(--color-zinc-800);
+    --color-line: var(--color-zinc-800);
+    --color-edge: var(--color-zinc-700);
+    --color-fg: var(--color-zinc-100);
+    --color-muted: var(--color-zinc-400);
+    --color-subtle: var(--color-zinc-500);
+
+    --color-ok-bg: color-mix(in oklab, var(--color-emerald-900) 35%, transparent);
+    --color-ok-line: color-mix(in oklab, var(--color-emerald-700) 60%, transparent);
+    --color-ok-fg: var(--color-emerald-300);
+    --color-bad-bg: color-mix(in oklab, var(--color-red-900) 35%, transparent);
+    --color-bad-line: color-mix(in oklab, var(--color-red-700) 60%, transparent);
+    --color-bad-fg: var(--color-red-300);
+    --color-warn-bg: color-mix(in oklab, var(--color-amber-900) 35%, transparent);
+    --color-warn-line: color-mix(in oklab, var(--color-amber-700) 60%, transparent);
+    --color-warn-fg: var(--color-amber-300);
+    --color-info-bg: color-mix(in oklab, var(--color-sky-900) 35%, transparent);
+    --color-info-line: color-mix(in oklab, var(--color-sky-700) 60%, transparent);
+    --color-info-fg: var(--color-sky-200);
+}
+
+.light {
+    --color-page: var(--color-zinc-50);
+    --color-panel: var(--color-white);
+    --color-raised: var(--color-zinc-100);
+    --color-line: var(--color-zinc-200);
+    --color-edge: var(--color-zinc-300);
+    --color-fg: var(--color-zinc-900);
+    --color-muted: var(--color-zinc-500);
+    --color-subtle: var(--color-zinc-400);
+
+    --color-ok-bg: var(--color-emerald-100);
+    --color-ok-line: var(--color-emerald-300);
+    --color-ok-fg: var(--color-emerald-800);
+    --color-bad-bg: var(--color-red-100);
+    --color-bad-line: var(--color-red-300);
+    --color-bad-fg: var(--color-red-800);
+    --color-warn-bg: var(--color-amber-100);
+    --color-warn-line: var(--color-amber-300);
+    --color-warn-fg: var(--color-amber-900);
+    --color-info-bg: var(--color-sky-100);
+    --color-info-line: var(--color-sky-300);
+    --color-info-fg: var(--color-sky-800);
+}
+
+:root {
+    color-scheme: dark;
+}
+
+:root.light {
+    color-scheme: light;
+}
+
+body {
+    @apply min-h-screen bg-page text-fg;
+}
