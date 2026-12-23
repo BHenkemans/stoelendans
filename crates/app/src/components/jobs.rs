@@ -2,18 +2,14 @@ use super::ui;
 use dioxus::prelude::*;
 use stoelendans_core::{Action, Job, JobStatus};
 
-/// The jobs that still need someone, newest first: running, failed or without a
-/// seat. Finished ones are in the history.
+/// Running and recent jobs with their output, newest first. A done one leaves
+/// after a while: the history keeps it.
 #[component]
 pub fn Jobs(jobs: Vec<Job>, on_assign: EventHandler<Action>) -> Element {
-    let open: Vec<&Job> = jobs.iter().rev().filter(|job| !over(job, &jobs)).collect();
-    if open.is_empty() {
-        return rsx! {};
-    }
     rsx! {
         section { class: "flex flex-col gap-3",
             h2 { class: ui::HEADING, "JOBS" }
-            for job in open {
+            for job in jobs.iter().rev() {
                 JobCard {
                     key: "{job.id}",
                     // Only while nothing later has assigned or is assigning this team.
@@ -23,17 +19,6 @@ pub fn Jobs(jobs: Vec<Job>, on_assign: EventHandler<Action>) -> Element {
                 }
             }
         }
-    }
-}
-
-/// Done, or a missing seat that a later job has since assigned.
-fn over(job: &Job, jobs: &[Job]) -> bool {
-    match job.status {
-        JobStatus::Done => true,
-        JobStatus::Unassigned => jobs.iter().any(|later| {
-            later.id > job.id && later.team_id == job.team_id && later.status == JobStatus::Done
-        }),
-        JobStatus::Running | JobStatus::Failed => false,
     }
 }
 

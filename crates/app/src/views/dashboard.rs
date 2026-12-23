@@ -3,10 +3,9 @@ use crate::components::{
 };
 use crate::{api, live::use_live_snapshot};
 use dioxus::prelude::*;
-use std::collections::HashSet;
 use stoelendans_core::{Action, JobStatus, Snapshot, Station, team_at};
 
-/// The one page: the chosen team's actions, open jobs, the room and the
+/// The one page: the chosen team's actions, running jobs, the room and the
 /// history. Stays live.
 #[component]
 pub fn Dashboard() -> Element {
@@ -16,22 +15,6 @@ pub fn Dashboard() -> Element {
     let mut mode = use_signal(|| Mode::Move);
     let mut target = use_signal(|| None::<String>);
     let toasts = use_toasts();
-
-    // A finished job leaves the list, so say that it went well. `None` until the
-    // first snapshot: jobs that were done before stay quiet.
-    let mut done = use_signal(|| None::<HashSet<u64>>);
-    use_effect(move || {
-        let Some(snapshot) = (live.snapshot)() else {
-            return;
-        };
-        let jobs = snapshot.jobs.iter().filter(|j| j.status == JobStatus::Done);
-        if let Some(before) = done.peek().as_ref() {
-            for job in jobs.clone().filter(|j| !before.contains(&j.id)) {
-                toasts.info(format!("Done: {}", job.title));
-            }
-        }
-        done.set(Some(jobs.map(|j| j.id).collect()));
-    });
 
     let Some(snapshot) = (live.snapshot)() else {
         return rsx! {};

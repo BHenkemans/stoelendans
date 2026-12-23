@@ -1,11 +1,17 @@
 //! Running `backups` for a person. A job goes on when their browser leaves.
 
 use crate::Backups;
-use std::{process::Stdio, sync::Arc};
+use std::{
+    process::Stdio,
+    sync::{Arc, atomic::Ordering},
+    time::Duration,
+};
 use stoelendans_core::{Action, Job, JobStatus};
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 
 const KEPT_JOBS: usize = 20;
+/// How long a done job stays on the page.
+const SHOW_DONE: Duration = Duration::from_secs(30);
 const KEPT_LINES: usize = 500;
 /// `backups` exits with this when the files moved but the seat is not assigned.
 const UNASSIGNED: i32 = 3;
@@ -35,7 +41,8 @@ impl Backups {
                 return false;
             }
 
-            let id = snapshot.jobs.last().map_or(1, |job| job.id + 1);
+            // Never reused: a job can leave the list while others follow it.
+            let id = self.last_job.fetch_add(1, Ordering::Relaxed) + 1;
             let job = Job {
                 id,
                 by: by.to_string(),
@@ -95,6 +102,26 @@ impl Backups {
         };
         self.change(id, |job| job.status = status);
         self.refresh();
+        if status == JobStatus::Done {
+            tokio::time::sleep(SHOW_DONE).await;
+            self.forget(id);
+        }
+    }
+
+    /// Drops a done job, and the unassigned moves of its team that came before
+    /// it: nothing is left to do, and the history has them all.
+    fn forget(&self, id: u64) {
+        self.snapshot.send_modify(|snapshot| {
+            let Some(done) = snapshot.jobs.iter().find(|job| job.id == id) else {
+                return;
+            };
+            let team = done.team_id.clone();
+            snapshot.jobs.retain(|job| {
+                let settled =
+                    job.id < id && job.team_id == team && job.status == JobStatus::Unassigned;
+                job.id != id && !settled
+            });
+        });
     }
 
     async fn follow(&self, id: u64, stream: Option<impl AsyncRead + Unpin>) {

@@ -14,4 +14,4 @@ tokio = { version = "1.54.1", features = ["sync", "rt", "time", "macros", "proce
 
 [dev-dependencies]
 tempfile = "3.27.0"
-tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "test-util"] }

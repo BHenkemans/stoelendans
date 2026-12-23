@@ -5,6 +5,7 @@ pub mod csrf;
 mod jobs;
 mod poller;
 
+use std::sync::atomic::AtomicU64;
 use stoelendans_core::Snapshot;
 use tokio::sync::{Notify, watch};
 
@@ -43,6 +44,7 @@ pub struct Backups {
     admin: Command,
     snapshot: watch::Sender<Snapshot>,
     refresh: Notify,
+    last_job: AtomicU64,
 }
 
 impl Backups {
@@ -52,6 +54,7 @@ impl Backups {
             admin,
             snapshot: watch::Sender::new(Snapshot::default()),
             refresh: Notify::new(),
+            last_job: AtomicU64::new(0),
         }
     }
 

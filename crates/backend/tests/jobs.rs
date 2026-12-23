@@ -3,12 +3,12 @@ use stoelendans_backend::{Backups, Command};
 use stoelendans_core::{Action, Job, JobStatus};
 
 /// A `backups` that prints its arguments, one per line, and exits with the
-/// team's id. Team 9 stays busy.
+/// team's id; `assign` succeeds. Team 9 stays busy.
 fn fake(dir: &tempfile::TempDir) -> Arc<Backups> {
     let script = dir.path().join("backups");
     std::fs::write(
         &script,
-        "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\"; done\necho oops >&2\n[ \"$2\" = 9 ] && exec sleep 30\nexit \"$2\"\n",
+        "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\"; done\necho oops >&2\n[ \"$2\" = 9 ] && exec sleep 30\n[ \"$1\" = assign ] && exit 0\nexit \"$2\"\n",
     )
     .unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -83,4 +83,27 @@ async fn a_team_or_seat_takes_one_job_at_a_time() {
     assert!(backups.start(move_to("9", "10.0.0.53"), "kevin").is_err());
     assert!(backups.start(move_to("0", "10.0.0.52"), "kevin").is_err());
     assert!(backups.start(move_to("0", "10.0.0.54"), "kevin").is_ok());
+}
+
+// Not multi-threaded: only then can the test skip the 30 seconds.
+#[tokio::test]
+async fn a_done_job_leaves_after_a_while_with_the_move_it_settled() {
+    let dir = tempfile::tempdir().unwrap();
+    let backups = fake(&dir);
+    let unassigned = backups.start(move_to("3", "10.0.0.52"), "luuk").unwrap();
+    finished(&backups, unassigned).await;
+    let failed = backups.start(move_to("1", "10.0.0.53"), "luuk").unwrap();
+    finished(&backups, failed).await;
+    let assign = Action::Assign {
+        team: "3".into(),
+        ip: "10.0.0.52".into(),
+    };
+    let assigned = backups.start(assign, "luuk").unwrap();
+    finished(&backups, assigned).await;
+
+    let listed = || -> Vec<u64> { backups.snapshot().jobs.iter().map(|j| j.id).collect() };
+    assert_eq!(listed(), [unassigned, failed, assigned]);
+    tokio::time::pause();
+    tokio::time::sleep(Duration::from_secs(31)).await;
+    assert_eq!(listed(), [failed]);
 }
